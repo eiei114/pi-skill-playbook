@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { parse } from "yaml";
-import { validateDraftDefinition, savePlaybookDraft } from "../src/draft-save.js";
+import { definitionToYaml, validateDraftDefinition, savePlaybookDraft } from "../src/draft-save.js";
 import {
   createRecordSession,
   markSkill,
@@ -186,6 +186,52 @@ test("savePlaybookDraft blocks save when validation fails", async () => {
     const saved = await savePlaybookDraft(cwd, definition, skills, ui, { sourceLabel: "Recorded" });
     assert.equal(saved, false);
     assert.equal(ui.notifications.some((entry) => entry.level === "error"), true);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("savePlaybookDraft refuses to overwrite an existing playbook", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-playbook-draft-collision-"));
+  try {
+    const playbookDir = join(cwd, ".pi/playbooks");
+    const targetPath = join(playbookDir, "existing-flow.yml");
+    await mkdir(playbookDir, { recursive: true });
+    const original = "# hand-written playbook\nversion: 1\nid: existing-flow\nname: Hand Written\nentry: hand\n";
+    await writeFile(targetPath, original, "utf8");
+
+    const definition: PlaybookDefinition = {
+      version: 1,
+      id: "existing-flow",
+      name: "Existing Flow",
+      entry: "grill",
+      skills: { "grill-with-docs": { role: "entry" } },
+      steps: {
+        grill: {
+          primarySkill: "grill-with-docs",
+          commandHint: "/skill:grill-with-docs",
+          doneWhen: ["Problem is clear."],
+          transitions: [{ outcome: "complete", to: "complete" }],
+        },
+      },
+    };
+
+    // The draft differs from the stored bytes, so an overwrite would be observable.
+    assert.notEqual(definitionToYaml(definition), original);
+
+    const ui = new MockUi();
+    const saved = await savePlaybookDraft(cwd, definition, skills, ui, { sourceLabel: "Recorded" });
+
+    assert.equal(saved, false);
+    assert.equal(ui.confirms.length, 1);
+    assert.equal(ui.notifications.some((entry) => /draft save skipped/i.test(entry.message)), false);
+
+    const errorNotifications = ui.notifications.filter((entry) => entry.level === "error");
+    assert.deepEqual(errorNotifications.map((entry) => entry.message), [
+      `Recorded draft already exists at ${targetPath}.`,
+    ]);
+    assert.equal(ui.notifications.some((entry) => /^Saved playbook draft to /.test(entry.message)), false);
+    assert.equal(await readFile(targetPath, "utf8"), original);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
