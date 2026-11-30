@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { parse } from "yaml";
 import { validateDraftDefinition, savePlaybookDraft } from "../src/draft-save.js";
 import {
   createRecordSession,
@@ -15,6 +16,7 @@ import {
   activeRecordFile,
   clearActiveRecordSession,
   loadActiveRecordSession,
+  loadActiveRecordSessionId,
   saveRecordSession,
   sessionFile,
   setActiveRecordSession,
@@ -127,6 +129,39 @@ test("handleRecordCommand stop saves a validated draft after confirm", async () 
   }
 });
 
+test("handleRecordCommand stop keeps a declined recording available for retry", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-playbook-record-decline-"));
+  try {
+    const ui = new MockUi(false);
+    const pi = {
+      getCommands: () => [{ source: "skill", name: "skill:grill-with-docs" }],
+    };
+    const ctx = { cwd, hasUI: true, ui };
+    const draftPath = join(cwd, ".pi/playbooks/declined-flow.yml");
+
+    await handleRecordCommand(pi as any, "record:start", "declined-flow", ctx);
+    await handleRecordCommand(pi as any, "record:mark", "grill-with-docs", ctx);
+    const original = await loadActiveRecordSession(cwd);
+    assert.ok(original);
+
+    await handleRecordCommand(pi as any, "record:stop", "", ctx);
+
+    assert.equal(ui.confirms.length, 1);
+    await assert.rejects(readFile(draftPath, "utf8"), { code: "ENOENT" });
+    assert.equal(await loadActiveRecordSessionId(cwd), original.sessionId);
+    assert.deepEqual(await loadActiveRecordSession(cwd), original);
+
+    const retryUi = new MockUi();
+    await handleRecordCommand(pi as any, "record:stop", "", { ...ctx, ui: retryUi });
+
+    assert.equal(retryUi.confirms.length, 1);
+    assert.deepEqual(parse(await readFile(draftPath, "utf8")), recordSessionToDefinition(original));
+    assert.equal(await loadActiveRecordSessionId(cwd), undefined);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("savePlaybookDraft blocks save when validation fails", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-playbook-draft-save-"));
   try {
@@ -160,12 +195,14 @@ class MockUi {
   notifications: Array<{ message: string; level: "info" | "warning" | "error" }> = [];
   confirms: Array<{ title: string; message: string }> = [];
 
+  constructor(private readonly confirmResult = true) {}
+
   notify(message: string, level: "info" | "warning" | "error") {
     this.notifications.push({ message, level });
   }
 
   async confirm(title: string, message: string) {
     this.confirms.push({ title, message });
-    return true;
+    return this.confirmResult;
   }
 }
