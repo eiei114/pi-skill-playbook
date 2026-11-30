@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Pin the Pi SDK development/test packages to 1.7.0 and re-verify this extension's real-host import-web, handled-error, reload, and native-shell behavior against the actual Pi host. 1.7.0 removes install telemetry from the host and reshapes `pi-ai` provider response hooks and `pi-tui` key hints; this package calls none of those APIs, so no code change is needed. `docs/pi-sdk-compatibility.md` and the curated `docs/verification/pi-sdk-smoke.json` now record the 1.7.0 observations instead of the stale 1.5.x ones. Not released on its own; ships with the next version bump.
+
 - `htmlToText` now turns real `<br>` tags (`<br>`, `<br/>`, `<br />`, and `<br>` with attributes) into line breaks instead of spaces, and adds `tests/url-content.test.ts` covering `htmlToText`, `fetchUrlContent`, and `fetchUrlContents`. Not released on its own; ships with the next version bump.
 
 - Tighten playbook validation so a malformed definition can no longer pass: `doneWhen: []` is now rejected as "must be a non-empty string array", and `entry`, `primarySkill`, transition `to`, and active-run `currentStep` lookups only accept keys actually declared in the playbook instead of any inherited object property such as `toString` or `valueOf`. Run-state validation also no longer throws when a playbook has no `steps` map. Two related fixes: a non-object `skills` value no longer iterates string characters into bogus `skills.0` errors, and a non-object `steps` value no longer crashes run validation.
