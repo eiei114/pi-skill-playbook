@@ -54,7 +54,7 @@ known compliance gaps.
 | --- | --- | --- | --- | --- |
 | 1.1 | Pin **all** GitHub Actions to immutable SHAs. | compliance | none (CI-only) | ✅ done: workflows use SHA-pinned refs with source-version comments, and `npm run actions:check` guards against floating remote action refs. |
 | 1.2 | Close the `pi-extension-template` compliance checklist (section below); record every intentional deviation in this file. | compliance | none (docs) | Checklist section carries status + rationale; deviations are explicit. |
-| 1.3 | README alignment: assert the seven documented commands (`/playbook:list`, `/playbook:start`, `/playbook:resume`, `/playbook:status`, `/playbook:done`, `/playbook:choose`, `/playbook:cancel`) and the YAML structure / `autoAdvance` modes match the code in `extensions/index.ts` and `src/validation.ts`. | docs | none (test+docs) | A smoke test extracts command tokens from `extensions/index.ts` and compares them to README; drift fails CI. (Carries the standing **README alignment** backlog task.) |
+| 1.3 | README alignment: assert the seven documented commands (`/playbook:list`, `/playbook:start`, `/playbook:resume`, `/playbook:status`, `/playbook:done`, `/playbook:choose`, `/playbook:cancel`) and the YAML structure / `autoAdvance` modes match the code in `extensions/index.ts` and `src/validation.ts`. | docs | none (test+docs) | ⚠️ partial: `tests/readme-commands.test.ts` extracts the registered command tokens from `extensions/index.ts` and compares them to the README `## Usage summary` table, so drift fails CI. The YAML structure / `autoAdvance` wording still matches `src/validation.ts` but has no guard yet. (Carries the standing **README alignment** backlog task.) |
 | 1.4 | `npm pack` contents audit: `files` currently ships `extensions/`, `src/`, `docs/`, `samples/`, `LICENSE`, `README.md` — but **not** `CHANGELOG.md` or `SECURITY.md`. Decide and align with the template (ship both). | quality | patch | `npm run validate:package` output is the expected manifest; `CHANGELOG.md` + `SECURITY.md` are intentionally included or excluded with a recorded reason. |
 | 1.5 | Add a `version:check` PR guard (`scripts/check-version-bump.mjs`) so a PR touching `src/` or `extensions/` must bump `package.json` version and add a `CHANGELOG.md` entry. | quality | none (build infra) | ✅ done: guard runs in `ci.yml`; code-only PRs without a bump fail CI. |
 
@@ -140,7 +140,7 @@ Current status as of v1.0.1. Deviations are tracked here so they are intentional
 | Keep a Changelog + SemVer | ✅ done | `CHANGELOG.md` |
 | `SECURITY.md` + reporting policy | ✅ done | added in v1.0.1 |
 | **GitHub Actions pinned to immutable SHAs** | ✅ done | SHA pins in workflows plus `scripts/check-actions-pinned.mjs` |
-| README ↔ registered commands drift guard | ❌ gap | to add in Phase 1.3 |
+| README ↔ registered commands drift guard | ✅ done | `tests/readme-commands.test.ts` derives both sides from `extensions/index.ts` (`COMMANDS`, `RECORD_COMMANDS`, explicit `registerCommand` calls) and the README `## Usage summary` table; drift fails CI |
 | `npm pack` manifest ships CHANGELOG + SECURITY | ❌ gap | both missing from `files` → Phase 1.4 |
 
 ## Backlog integration

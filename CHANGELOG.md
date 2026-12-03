@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Add `tests/readme-commands.test.ts`, a README ↔ registered-command drift guard that derives both sides from the repo at test time (`extensions/index.ts` `COMMANDS` / `RECORD_COMMANDS` tables plus the explicit `registerCommand` calls, and the README `## Usage summary` table with argument suffixes stripped) and fails when a registered `playbook:*` command is undocumented or a documented row is no longer registered. The guard proved `/playbook:record` was missing from the table, so the README now documents it as the alias entry point for `/playbook:record:*`; `ROADMAP.md` records the closed checklist row. Docs and tests only, no production behavior change. Not released on its own; ships with the next version bump.
+
 - Refresh the shipped README: add the required Trusted Publishing badge (linked to the README Release section), disclose that Pi packages execute code with local permissions, scope the Security egress bullet so it matches `/playbook:import-web` (Brave Search query, result-URL fetches, and page text sent to the current Pi model) instead of claiming no data leaves the machine, and restate the Development toolchain floors as TypeScript 7.0+ / tsx 4.23+ to match the pinned devDependencies.
 
 - Bump package version to `1.5.16` for the shipped-README correction.
