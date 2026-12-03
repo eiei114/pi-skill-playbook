@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/eiei114/pi-skill-playbook/actions/workflows/ci.yml/badge.svg)](https://github.com/eiei114/pi-skill-playbook/actions/workflows/ci.yml)
 [![Publish](https://github.com/eiei114/pi-skill-playbook/actions/workflows/publish.yml/badge.svg)](https://github.com/eiei114/pi-skill-playbook/actions/workflows/publish.yml)
+[![Trusted Publishing](https://img.shields.io/badge/npm-Trusted%20Publishing-blue.svg)](#release)
 [![npm version](https://img.shields.io/npm/v/pi-skill-playbook.svg)](https://www.npmjs.com/package/pi-skill-playbook)
 [![npm downloads](https://img.shields.io/npm/dt/pi-skill-playbook.svg)](https://www.npmjs.com/package/pi-skill-playbook)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -219,7 +220,7 @@ npm run check     # TypeScript type check only
 npm test          # Run tests (Node.js built-in test runner + tsx)
 ```
 
-Requires Node.js ≥ 24, TypeScript 5.8+, and tsx 4.20+.
+Requires Node.js ≥ 24, TypeScript 7.0+, and tsx 4.23+.
 
 ## Release
 
@@ -233,7 +234,8 @@ Manual dispatch is also available from the Actions tab.
 
 ## Security
 
-- Run state is local-only (`.pi/playbook-runs/`). No data leaves the machine.
+- Pi packages can execute code with your local permissions. Review extensions before installing third-party packages.
+- Run state is local-only (`.pi/playbook-runs/`) and nothing is uploaded. `/playbook:import-web` is the exception for network egress: it sends your query to Brave Search, fetches the result URLs, and sends the extracted page text to your current Pi model for drafting (see [Import-web configuration](#import-web-configuration)).
 - The extension does **not** inject system prompts for skill execution. It only adds a short playbook prompt describing the current step, valid outcomes, and expected marker format.
 - No automatic file edits — the extension warns with a `.gitignore` snippet instead of modifying files.
 - For vulnerability reporting, see [`SECURITY.md`](SECURITY.md).
