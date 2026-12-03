@@ -164,6 +164,24 @@ test("fetchUrlContent backs the truncation cut off instead of splitting an emoji
   assert.equal(result.text.length, MAX_CONTENT_CHARS - 1 + "\n...[truncated]".length);
 });
 
+test("fetchUrlContent returns an already-truncated HTML body unchanged with one marker", async () => {
+  const emoji = "\u{1f642}";
+  const body = `<body>${"a".repeat(MAX_CONTENT_CHARS - 1)}${emoji}${"b".repeat(10)}</body>`;
+  const fetchFn = async () => new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+
+  const extracted = htmlToText(body);
+  const result = await fetchUrlContent("https://example.test/html-emoji", fetchFn as typeof fetch);
+  // `htmlToText` already truncated at the budget; `fetchUrlContent` must not slice the marked
+  // text again, which used to keep the marker's leading newline and append a second marker.
+  assert.equal(result.text, extracted);
+  assert.equal((result.text.match(/\[truncated\]/g) ?? []).length, 1);
+  assert.ok(isWellFormed(result.text), "expected no lone surrogate at the cut");
+  assert.match(result.text, /\n\.\.\.\[truncated\]$/);
+});
+
 test("fetchUrlContent returns content ending exactly at the budget unchanged", async () => {
   const body = "a".repeat(MAX_CONTENT_CHARS);
   const fetchFn = async () => new Response(body, {
