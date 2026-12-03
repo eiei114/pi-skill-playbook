@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Bump package version to `1.5.18` for the surrogate-safe import-web truncation.
+
+- Keep import-web content truncation from splitting an emoji: `truncateText` in `src/url-content.ts` now backs the cut off by one UTF-16 unit when unit `MAX_CONTENT_CHARS` (12,000) would land between a surrogate pair, so `FetchedUrlContent.text` — and with it the drafted `playbooks/*.yml` and the model prompt — no longer ends with a lone high surrogate that surfaces as a replacement character. The `\n...[truncated]` marker is unchanged and still sits outside the 12,000-character content budget, ASCII truncation keeps its exact current length, a pair that ends exactly at the budget is kept whole instead of being trimmed, and content that ends at the budget is still returned without a marker. `truncateText` also returns already-marked text as-is, because `htmlToText` truncates its own result and `fetchUrlContent` truncates it a second time: re-slicing a marked body kept the marker's leading newline and appended a second marker. `tests/url-content.test.ts` adds those five cases and asserts `String#isWellFormed()` on the truncated output.
+
 - Bump package version to `1.5.17` for the shipped README command-table correction.
 
 - Add `tests/readme-commands.test.ts`, a README ↔ registered-command drift guard that derives both sides from the repo at test time (`extensions/index.ts` `COMMANDS` / `RECORD_COMMANDS` tables plus the explicit `registerCommand` calls, and the README `## Usage summary` table with argument suffixes stripped) and fails when a registered `playbook:*` command is undocumented or a documented row is no longer registered. The guard proved `/playbook:record` was missing from the table, so the README now documents it as the alias entry point for `/playbook:record:*`; `ROADMAP.md` records the closed checklist row. Docs and tests only, no production behavior change. Released with the `1.5.17` patch bump below because the README ships in the npm package.
