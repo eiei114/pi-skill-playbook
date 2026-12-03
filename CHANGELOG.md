@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Refresh the shipped README: add the required Trusted Publishing badge (linked to the README Release section), disclose that Pi packages execute code with local permissions, scope the Security egress bullet so it matches `/playbook:import-web` (Brave Search query, result-URL fetches, and page text sent to the current Pi model) instead of claiming no data leaves the machine, and restate the Development toolchain floors as TypeScript 7.0+ / tsx 4.23+ to match the pinned devDependencies.
+
+- Bump package version to `1.5.16` for the shipped-README correction.
+
 - Pin the Pi SDK development/test packages to 1.7.0 and re-verify this extension's real-host import-web, handled-error, reload, and native-shell behavior against the actual Pi host. 1.7.0 removes install telemetry from the host and reshapes `pi-ai` provider response hooks and `pi-tui` key hints; this package calls none of those APIs, so no code change is needed. `docs/pi-sdk-compatibility.md` and the curated `docs/verification/pi-sdk-smoke.json` now record the 1.7.0 observations instead of the stale 1.5.x ones. Not released on its own; ships with the next version bump.
 
 - `htmlToText` now turns real `<br>` tags (`<br>`, `<br/>`, `<br />`, and `<br>` with attributes) into line breaks instead of spaces, and adds `tests/url-content.test.ts` covering `htmlToText`, `fetchUrlContent`, and `fetchUrlContents`. Not released on its own; ships with the next version bump.
