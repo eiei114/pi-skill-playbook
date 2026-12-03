@@ -4,6 +4,10 @@ import { htmlToText, fetchUrlContent, fetchUrlContents } from "../src/url-conten
 
 const MAX_CONTENT_CHARS = 12_000;
 
+// `String#isWellFormed` is ES2024 and the tsconfig lib targets ES2022, so reach it by name.
+const isWellFormed = (value: string): boolean =>
+  (value as unknown as { isWellFormed(): boolean }).isWellFormed();
+
 test("htmlToText removes script and style blocks", () => {
   const html = `
     <html>
@@ -70,6 +74,26 @@ test("htmlToText truncates long content with marker", () => {
   assert.ok(text.startsWith(long.slice(0, 50).trim()));
 });
 
+test("htmlToText backs the truncation cut off instead of splitting an emoji", () => {
+  const emoji = "\u{1f642}"; // two UTF-16 units
+  const head = "a".repeat(MAX_CONTENT_CHARS - 1); // puts the emoji's high surrogate at the cut
+  const text = htmlToText(`<body>${head}${emoji}${"b".repeat(10)}</body>`);
+  assert.ok(isWellFormed(text), "expected no lone surrogate at the cut");
+  assert.match(text, /\n\.\.\.\[truncated\]$/);
+  assert.equal(text.length, MAX_CONTENT_CHARS - 1 + "\n...[truncated]".length);
+  assert.ok(text.startsWith(head));
+  assert.ok(!text.includes(emoji), "expected the split emoji to be dropped");
+});
+
+test("htmlToText keeps an emoji whose pair ends exactly at the budget", () => {
+  const emoji = "\u{1f642}";
+  const head = "a".repeat(MAX_CONTENT_CHARS - 2); // the low surrogate is the last unit in budget
+  const text = htmlToText(`<body>${head}${emoji}${"b".repeat(10)}</body>`);
+  assert.ok(isWellFormed(text), "expected no lone surrogate at the cut");
+  assert.equal(text.length, MAX_CONTENT_CHARS + "\n...[truncated]".length);
+  assert.ok(text.startsWith(`${head}${emoji}`));
+});
+
 test("fetchUrlContent throws on non-OK responses with status text", async () => {
   const fetchFn = async () => new Response("nope", { status: 404, statusText: "Not Found" });
   await assert.rejects(
@@ -124,6 +148,33 @@ test("fetchUrlContent truncates fetched content with marker", async () => {
   const result = await fetchUrlContent("https://example.test/long", fetchFn as typeof fetch);
   assert.match(result.text, /\n\.\.\.\[truncated\]$/);
   assert.equal(result.text.length, MAX_CONTENT_CHARS + "\n...[truncated]".length);
+});
+
+test("fetchUrlContent backs the truncation cut off instead of splitting an emoji", async () => {
+  const emoji = "\u{1f642}"; // two UTF-16 units
+  const body = `${"a".repeat(MAX_CONTENT_CHARS - 1)}${emoji}${"b".repeat(10)}`;
+  const fetchFn = async () => new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/plain" },
+  });
+
+  const result = await fetchUrlContent("https://example.test/emoji", fetchFn as typeof fetch);
+  assert.ok(isWellFormed(result.text), "expected no lone surrogate at the cut");
+  assert.match(result.text, /\n\.\.\.\[truncated\]$/);
+  assert.equal(result.text.length, MAX_CONTENT_CHARS - 1 + "\n...[truncated]".length);
+});
+
+test("fetchUrlContent returns content ending exactly at the budget unchanged", async () => {
+  const body = "a".repeat(MAX_CONTENT_CHARS);
+  const fetchFn = async () => new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/plain" },
+  });
+
+  assert.equal(htmlToText(body), body);
+  const result = await fetchUrlContent("https://example.test/exact", fetchFn as typeof fetch);
+  assert.equal(result.text, body);
+  assert.doesNotMatch(result.text, /\[truncated\]/);
 });
 
 test("fetchUrlContents returns empty array for empty URL lists", async () => {

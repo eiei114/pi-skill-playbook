@@ -78,5 +78,10 @@ function extractHtmlTitle(html: string): string | undefined {
 
 function truncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars)}\n...[truncated]`;
+  // `slice` cuts on UTF-16 units, so back off by one when the cut would split a
+  // surrogate pair and leave a lone high surrogate (half an emoji) in the text.
+  const high = text.charCodeAt(maxChars - 1);
+  const low = text.charCodeAt(maxChars);
+  const splitsPair = high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
+  return `${text.slice(0, splitsPair ? maxChars - 1 : maxChars)}\n...[truncated]`;
 }
