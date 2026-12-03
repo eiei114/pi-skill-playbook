@@ -46,23 +46,31 @@ function commandTableNames(table: string, indexSource: string): string[] {
 
 /**
  * Every `playbook:*` name `extensions/index.ts` registers: literal `registerCommand("…")` calls plus
- * each table-driven loop (`COMMANDS`, `RECORD_COMMANDS`).
+ * each table-driven loop (`COMMANDS`, `RECORD_COMMANDS`). A registration form this guard cannot read
+ * fails instead of being skipped, so no command can slip past undocumented.
  */
 function registeredCommands(indexSource: string): string[] {
   const commands = new Set<string>();
 
-  for (const match of indexSource.matchAll(/pi\.registerCommand\(\s*"([^"]+)"/g)) {
-    commands.add(match[1]);
+  const literals = [...indexSource.matchAll(/pi\.registerCommand\(\s*(["'])([^"']+)\1/g)];
+  for (const match of literals) {
+    commands.add(match[2]);
   }
 
-  const loops = /of\s+([A-Z][A-Za-z0-9_]*)\)\s*\{\s*pi\.registerCommand\(\s*`([^`]*)\$\{command\}`/g;
-  for (const match of indexSource.matchAll(loops)) {
+  const loops = [...indexSource.matchAll(/of\s+([A-Z][A-Za-z0-9_]*)\)\s*\{\s*pi\.registerCommand\(\s*`([^`]*)\$\{command\}`/g)];
+  for (const match of loops) {
     const [, table, prefix] = match;
     for (const name of commandTableNames(table, indexSource)) {
       commands.add(`${prefix}${name}`);
     }
   }
 
+  const callSites = [...indexSource.matchAll(/pi\.registerCommand\(/g)];
+  assert.equal(
+    literals.length + loops.length,
+    callSites.length,
+    `${extensionEntry} must register commands as literal names or table loops; an unresolvable registerCommand call would hide a command from this guard`,
+  );
   assert.ok(commands.size > 0, `${extensionEntry} must register at least one command`);
   return [...commands].sort();
 }
@@ -86,9 +94,9 @@ function documentedCommands(markdown: string): string[] {
     if (!line.startsWith("|")) continue;
     const firstCell = line.split("|")[1] ?? "";
     if (/^\s*Command\s*$/.test(firstCell) || /^[\s:-]+$/.test(firstCell)) continue;
-    const match = /^\s*`\/(playbook:[^\s`]+)[^`]*`\s*$/.exec(firstCell);
+    const match = /^\s*`\/(playbook:[^\s`]+)([^`]*)`\s*$/.exec(firstCell);
     assert.ok(
-      match,
+      match && !match[2].includes("playbook:"),
       `Usage summary rows must document exactly one \`/playbook:<name>\` command, got: ${firstCell.trim()}`,
     );
     commands.push(match[1]);
@@ -136,6 +144,20 @@ test("command extraction reads the registered tables instead of a committed list
     `$1pi.registerCommand("playbook:rewind", { description: "rewind", handler: async () => {} });\n$1pi.registerCommand("playbook:record", {`,
   );
   assert.ok(registeredCommands(withExtraRegistration).includes("playbook:rewind"));
+
+  const withSingleQuotedName = mutate(
+    extensionSource,
+    /pi\.registerCommand\("playbook:import-web"/,
+    "pi.registerCommand('playbook:import-web'",
+  );
+  assert.ok(registeredCommands(withSingleQuotedName).includes("playbook:import-web"));
+
+  const withComputedName = mutate(
+    extensionSource,
+    /pi\.registerCommand\("playbook:record"/,
+    "pi.registerCommand(RECORD_COMMAND_NAME",
+  );
+  assert.throws(() => registeredCommands(withComputedName), /unresolvable registerCommand call/);
 });
 
 test("undocumented registered command fails the guard", () => {
@@ -162,4 +184,11 @@ test("README row without a registration fails the guard", () => {
 test("usage summary row without a single playbook command fails the guard", () => {
   const withoutCommandToken = mutate(readme, /^\| `\/playbook:list` \|/m, "| list playbooks |");
   assert.throws(() => assertNoCommandDrift(withoutCommandToken), /must document exactly one/);
+
+  const withSecondCommandInRow = mutate(
+    readme,
+    /^\| `\/playbook:list` \|/m,
+    "| `/playbook:list /playbook:teleport` |",
+  );
+  assert.throws(() => assertNoCommandDrift(withSecondCommandInRow), /must document exactly one/);
 });
