@@ -12,7 +12,7 @@ import {
   parseImportedPlaybookDraft,
 } from "../src/import-web-draft.js";
 import { handleImportWebCommand, parseImportWebArgs } from "../src/import-web-handlers.js";
-import { createBraveSearchAdapter } from "../src/search-provider.js";
+import { createBraveSearchAdapter, createSearchProviderFromEnv, resolveBraveSearchApiKey } from "../src/search-provider.js";
 import { htmlToText } from "../src/url-content.js";
 import type { PlaybookDefinition } from "../src/types.js";
 
@@ -189,6 +189,48 @@ test("createBraveSearchAdapter maps Brave API results", async () => {
   const adapter = createBraveSearchAdapter("test-key", fetchFn as typeof fetch);
   const results = await adapter.search("feature workflow");
   assert.deepEqual(results, [{ url: "https://example.com/a", title: "A", snippet: "alpha" }]);
+});
+
+test("resolveBraveSearchApiKey prefers BRAVE_SEARCH_API_KEY when both keys are set", () => {
+  const key = resolveBraveSearchApiKey({
+    BRAVE_SEARCH_API_KEY: "preferred-key",
+    BRAVE_API_KEY: "fallback-key",
+  });
+  assert.equal(key, "preferred-key");
+});
+
+test("resolveBraveSearchApiKey falls through to BRAVE_API_KEY when BRAVE_SEARCH_API_KEY is blank", () => {
+  assert.equal(
+    resolveBraveSearchApiKey({ BRAVE_SEARCH_API_KEY: "   ", BRAVE_API_KEY: "fallback-key" }),
+    "fallback-key",
+  );
+  assert.equal(
+    resolveBraveSearchApiKey({ BRAVE_SEARCH_API_KEY: "", BRAVE_API_KEY: "fallback-key" }),
+    "fallback-key",
+  );
+});
+
+test("resolveBraveSearchApiKey trims surrounding whitespace from either key", () => {
+  assert.equal(resolveBraveSearchApiKey({ BRAVE_SEARCH_API_KEY: "  preferred-key \t" }), "preferred-key");
+  assert.equal(resolveBraveSearchApiKey({ BRAVE_API_KEY: "\n fallback-key  " }), "fallback-key");
+});
+
+test("createSearchProviderFromEnv returns undefined when no usable Brave key exists", async () => {
+  const fetchFn = async () => {
+    throw new Error("fetch must not be called without a configured key");
+  };
+  assert.equal(createSearchProviderFromEnv({}, fetchFn as typeof fetch), undefined);
+  assert.equal(
+    createSearchProviderFromEnv({ BRAVE_SEARCH_API_KEY: "   ", BRAVE_API_KEY: "\t " }, fetchFn as typeof fetch),
+    undefined,
+  );
+});
+
+test("createBraveSearchAdapter rejects a whitespace-only API key", () => {
+  assert.throws(
+    () => createBraveSearchAdapter("   "),
+    { message: "Brave Search API key is required." },
+  );
 });
 
 test("htmlToText strips basic markup", () => {
