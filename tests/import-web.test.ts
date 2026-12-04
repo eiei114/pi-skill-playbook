@@ -383,3 +383,45 @@ test("handleImportWebCommand previews a draft prompt at or under the budget unch
     assert.ok(preview.includes(pageText));
   }
 });
+
+// The confirmation body is the only screen that authorizes sending fetched page text to the
+// model, so its destination line, preview budget and marker text are pinned here.
+const previewDestinationLine = "The following prompt will be sent to the active Pi model:";
+const previewMarker = "...[truncated]";
+
+// The body is `destination line`, a blank line, then the preview, so strip the fixed header.
+function previewPrompt(body: string): string {
+  assert.ok(
+    body.startsWith(`${previewDestinationLine}\n\n`),
+    "expected the confirm body to open by naming the model destination",
+  );
+  return body.slice(previewDestinationLine.length + 2);
+}
+
+test("handleImportWebCommand names the destination and keeps a long preview inside the budget", async () => {
+  const pageText = "x".repeat(PROMPT_PREVIEW_MAX_CHARS);
+  const draftPrompt = draftPromptForText(pageText);
+  assert.ok(draftPrompt.length > PROMPT_PREVIEW_MAX_CHARS, "expected a prompt long enough to truncate");
+
+  const preview = previewPrompt(await recordedPreviewBody(pageText));
+
+  assert.ok(preview.endsWith(`\n${previewMarker}`), "expected the truncation marker");
+  const visible = preview.slice(0, -(previewMarker.length + 1));
+  assert.ok(
+    visible.length <= PROMPT_PREVIEW_MAX_CHARS,
+    `preview showed ${visible.length} units of a ${PROMPT_PREVIEW_MAX_CHARS}-unit budget`,
+  );
+  // One unit of slack: `truncateWithMarker` backs off when the cut would split a surrogate pair.
+  assert.ok(
+    visible.length >= PROMPT_PREVIEW_MAX_CHARS - 1,
+    "expected the preview to use the whole budget instead of narrowing what the user sees",
+  );
+  assert.ok(draftPrompt.startsWith(visible), "expected the preview to be the real draft prompt");
+});
+
+test("handleImportWebCommand names the destination and omits the marker from a short preview", async () => {
+  const preview = previewPrompt(await recordedPreviewBody("Step one then step two."));
+
+  assert.ok(!preview.includes(previewMarker), "expected no truncation marker under the budget");
+  assert.ok(preview.length <= PROMPT_PREVIEW_MAX_CHARS);
+});
