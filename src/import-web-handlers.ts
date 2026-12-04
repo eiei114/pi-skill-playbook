@@ -11,6 +11,7 @@ import {
 } from "./import-web-draft.js";
 import type { FetchLike } from "./fetch-with-timeout.js";
 import { createSearchProviderFromEnv, type SearchProviderAdapter, type SearchResult } from "./search-provider.js";
+import { truncateWithMarker } from "./text-truncate.js";
 import { fetchUrlContents, type FetchedUrlContent } from "./url-content.js";
 import { normalizeSkillCommandName } from "./validation.js";
 
@@ -20,6 +21,9 @@ type ImportWebUi = {
   confirm?(title: string, message: string): Promise<boolean>;
   input?(title: string, placeholder?: string): Promise<string | undefined>;
 };
+
+// Budget for the draft prompt shown in the confirmation dialog, in UTF-16 units.
+export const PROMPT_PREVIEW_MAX_CHARS = 1_800;
 
 export type ImportWebContext = {
   cwd: string;
@@ -121,7 +125,7 @@ export async function handleImportWebCommand(
   [
     "The following prompt will be sent to the active Pi model:",
     "",
-    truncateForUi(draftPrompt, 1800),
+    truncateWithMarker(draftPrompt, PROMPT_PREVIEW_MAX_CHARS),
   ].join("\n"),
   );
   if (!modelConfirmed) {
@@ -218,11 +222,6 @@ function getAvailableSkills(pi: Pick<ExtensionAPI, "getCommands">): ReadonlySet<
 
 function tokenize(args: string): string[] {
   return args.trim().split(/\s+/).filter(Boolean);
-}
-
-function truncateForUi(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars)}\n...[truncated]`;
 }
 
 function notify(ui: ImportWebUi | undefined, message: string, level: "info" | "warning" | "error"): void {
