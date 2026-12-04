@@ -11,12 +11,16 @@ import {
   mapSkillsBestEffort,
   parseImportedPlaybookDraft,
 } from "../src/import-web-draft.js";
-import { handleImportWebCommand, parseImportWebArgs } from "../src/import-web-handlers.js";
+import { handleImportWebCommand, parseImportWebArgs, PROMPT_PREVIEW_MAX_CHARS } from "../src/import-web-handlers.js";
 import { createBraveSearchAdapter, createSearchProviderFromEnv, resolveBraveSearchApiKey } from "../src/search-provider.js";
 import { htmlToText } from "../src/url-content.js";
 import type { PlaybookDefinition } from "../src/types.js";
 
 const skills = new Set(["grill-with-docs", "to-prd", "to-issues"]);
+
+// `String#isWellFormed` is ES2024 and the tsconfig lib targets ES2022, so reach it by name.
+const isWellFormed = (value: string): boolean =>
+  (value as unknown as { isWellFormed(): boolean }).isWellFormed();
 
 function mockSkillCommands(names: string[]): Pick<ExtensionAPI, "getCommands"> {
   return {
@@ -65,6 +69,7 @@ steps:
 class MockUi {
   notifications: Array<{ message: string; level: string }> = [];
   confirms: string[] = [];
+  confirmMessages: string[] = [];
   confirmResults = [true, true];
   selectResult?: string;
   inputResult?: string;
@@ -73,8 +78,9 @@ class MockUi {
     this.notifications.push({ message, level });
   }
 
-  async confirm(title: string) {
+  async confirm(title: string, message: string) {
     this.confirms.push(title);
+    this.confirmMessages.push(message);
     return this.confirmResults.shift() ?? false;
   }
 
@@ -313,5 +319,67 @@ test("handleImportWebCommand blocks save when required skills remain missing", a
     assert.match(last?.message ?? "", /missing skill mappings/i);
   } finally {
     await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+const previewUrl = "https://example.test/preview";
+const previewFetchedAt = "2026-07-03T00:00:00.000Z";
+
+// The confirmation preview is built from this exact prompt, so its length grows one-for-one
+// with the fetched page text and the tests can place a character on the preview boundary.
+function draftPromptForText(text: string): string {
+  return buildDraftPrompt({
+    availableSkills: ["grill-with-docs"],
+    sources: [{ url: previewUrl, text, fetchedAt: previewFetchedAt }],
+  });
+}
+
+async function recordedPreviewBody(pageText: string): Promise<string> {
+  const ui = new MockUi();
+  ui.confirmResults = [false]; // stop right after the draft prompt preview
+
+  await handleImportWebCommand(
+    mockSkillCommands(["skill:grill-with-docs"]),
+    `--url ${previewUrl}`,
+    { cwd: tmpdir(), hasUI: true, ui },
+    {
+      fetchFn: async () => new Response(pageText, {
+        status: 200,
+        headers: { "content-type": "text/plain" },
+      }),
+      modelDrafter: {
+        draft: async () => {
+          throw new Error("drafting must not run");
+        },
+      },
+      now: () => previewFetchedAt,
+    },
+  );
+
+  return ui.confirmMessages[0] ?? "";
+}
+
+test("handleImportWebCommand backs the draft prompt preview off instead of splitting an emoji", async () => {
+  const emoji = "\u{1f642}"; // two UTF-16 units
+  const textStart = draftPromptForText("@").indexOf("@");
+  const head = "a".repeat(PROMPT_PREVIEW_MAX_CHARS - 1 - textStart); // puts the emoji's high surrogate at the cut
+
+  const preview = await recordedPreviewBody(`${head}${emoji}${"b".repeat(10)}`);
+
+  assert.ok(isWellFormed(preview), "expected no lone surrogate at the cut");
+  assert.match(preview, /\n\.\.\.\[truncated\]$/);
+  assert.ok(preview.includes(head));
+  assert.ok(!preview.includes(emoji), "expected the split emoji to be dropped");
+});
+
+test("handleImportWebCommand previews a draft prompt at or under the budget unchanged", async () => {
+  const probe = draftPromptForText("@");
+  const exact = "a".repeat(PROMPT_PREVIEW_MAX_CHARS - probe.length + 1);
+  assert.equal(draftPromptForText(exact).length, PROMPT_PREVIEW_MAX_CHARS);
+
+  for (const pageText of [exact, "Step one then step two."]) {
+    const preview = await recordedPreviewBody(pageText);
+    assert.doesNotMatch(preview, /\[truncated\]/);
+    assert.ok(preview.includes(pageText));
   }
 });
