@@ -38,6 +38,60 @@ test("htmlToText strips tags and decodes entities", () => {
   assert.equal(text, "& <tag> \"hi\" 'bye' space");
 });
 
+test("htmlToText decodes decimal and hex numeric entities", () => {
+  assert.equal(
+    htmlToText("<p>The team&#8217;s goal &mdash; ship faster&hellip;</p>"),
+    "The team\u2019s goal \u2014 ship faster\u2026",
+  );
+  assert.equal(htmlToText("<p>&#x2019;&#X2019;&#39;</p>"), "\u2019\u2019'");
+});
+
+test("htmlToText leaves unusable numeric entities as written", () => {
+  // Out of range, a surrogate (would leave the text ill-formed), zero, and a malformed body.
+  const html = "<p>&#x110000; &#xD800; &#0; &#xZZ;</p>";
+  assert.equal(htmlToText(html), "&#x110000; &#xD800; &#0; &#xZZ;");
+});
+
+test("htmlToText decodes every named entity in the table, in either case", () => {
+  const named: [entity: string, decoded: string][] = [
+    ["&amp;", "&"],
+    ["&lt;", "<"],
+    ["&gt;", ">"],
+    ["&quot;", '"'],
+    ["&nbsp;", " "],
+    ["&mdash;", "\u2014"],
+    ["&ndash;", "\u2013"],
+    ["&hellip;", "\u2026"],
+    ["&rsquo;", "\u2019"],
+    ["&lsquo;", "\u2018"],
+    ["&ldquo;", "\u201c"],
+    ["&rdquo;", "\u201d"],
+    ["&copy;", "\u00a9"],
+    ["&reg;", "\u00ae"],
+    ["&trade;", "\u2122"],
+  ];
+  for (const [entity, decoded] of named) {
+    assert.equal(htmlToText(`<p>a${entity}b</p>`), `a${decoded}b`, entity);
+    assert.equal(htmlToText(`<p>a${entity.toUpperCase()}b</p>`), `a${decoded}b`, entity.toUpperCase());
+  }
+});
+
+test("htmlToText leaves unknown named entities as written", () => {
+  assert.equal(htmlToText("<p>&bogus; &mdash &times;</p>"), "&bogus; &mdash &times;");
+});
+
+test("htmlToText decodes an astral numeric entity as one well-formed code point", () => {
+  const rocket = "\u{1f680}";
+  const text = htmlToText("<p>ship &#x1F680; now &#128640;</p>");
+  assert.equal(text, `ship ${rocket} now ${rocket}`);
+  assert.ok(isWellFormed(text), "expected no lone surrogate from a decoded astral code point");
+  assert.deepEqual([...text].filter((codePoint) => codePoint === rocket), [rocket, rocket]);
+});
+
+test("htmlToText decodes each character reference once", () => {
+  assert.equal(htmlToText("<p>&amp;mdash; &amp;#8217;</p>"), "&mdash; &#8217;");
+});
+
 test("htmlToText inserts newlines for block-level closing tags", () => {
   const html = [
     "<p>p</p>",

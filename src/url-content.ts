@@ -55,21 +55,69 @@ export async function fetchUrlContent(
   };
 }
 
+const MAX_CODE_POINT = 0x10_ffff;
+
+// Named entities documentation and blog pages use heavily. Add a row here when an import
+// leaves another one behind as literal text.
+const NAMED_HTML_ENTITIES: ReadonlyMap<string, string> = new Map([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["nbsp", " "],
+  ["mdash", "\u2014"],
+  ["ndash", "\u2013"],
+  ["hellip", "\u2026"],
+  ["rsquo", "\u2019"],
+  ["lsquo", "\u2018"],
+  ["ldquo", "\u201c"],
+  ["rdquo", "\u201d"],
+  ["copy", "\u00a9"],
+  ["reg", "\u00ae"],
+  ["trade", "\u2122"],
+]);
+
+// Decimal (`&#8217;`), hex (`&#x2019;`) and named (`&mdash;`) references, semicolon-terminated
+// as the `.replace` chain this replaces required.
+const HTML_ENTITY = /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g;
+
+/**
+ * Decode the character references imported page text carries in one pass, so `&amp;mdash;`
+ * becomes the literal text `&mdash;` instead of being decoded a second time into an em dash.
+ */
+function decodeHtmlEntities(text: string): string {
+  return text.replace(HTML_ENTITY, (entity, body: string) => {
+    if (!body.startsWith("#")) return NAMED_HTML_ENTITIES.get(body.toLowerCase()) ?? entity;
+    const codePoint = parseNumericEntity(body);
+    return codePoint === undefined ? entity : String.fromCodePoint(codePoint);
+  });
+}
+
+/**
+ * Code point of a `#8217` / `#x2019` entity body, or `undefined` when it is not a usable
+ * Unicode scalar value: those stay as written rather than throwing or leaving a lone
+ * surrogate that would make the imported text ill-formed.
+ */
+function parseNumericEntity(body: string): number | undefined {
+  const hex = body[1] === "x" || body[1] === "X";
+  const codePoint = Number.parseInt(hex ? body.slice(2) : body.slice(1), hex ? 16 : 10);
+  if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > MAX_CODE_POINT) return undefined;
+  if (codePoint >= 0xd800 && codePoint <= 0xdfff) return undefined;
+  return codePoint;
+}
+
 export function htmlToText(html: string): string {
   const withoutScripts = html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ");
   const text = withoutScripts
     .replace(/<\/(p|div|li|h\d|tr)>|<\/?br\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'");
+    .replace(/<[^>]+>/g, " ");
 
-  return truncateWithMarker(text.replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim(), MAX_CONTENT_CHARS);
+  return truncateWithMarker(
+    decodeHtmlEntities(text).replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim(),
+    MAX_CONTENT_CHARS,
+  );
 }
 
 function extractHtmlTitle(html: string): string | undefined {
