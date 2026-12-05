@@ -43,6 +43,23 @@ test("writeJsonFile creates missing parent directories", async () => {
   }
 });
 
+test("writeJsonFile saves a target whose name cannot carry a name-derived temporary sibling", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-playbook-json-files-long-name-"));
+  // 240 ASCII bytes is a valid target component (the per-component limit is
+  // 255), but a `.${target}.${uuid}.tmp` sibling would be 282 bytes and fail on
+  // every platform. Run ids and their file names are free text with no length
+  // limit, so this pins that the temporary sibling never grows with the target.
+  const name = `${"r".repeat(235)}.json`;
+  const path = join(cwd, name);
+  try {
+    await writeJsonFile(path, { runId: "run-1" });
+    assert.equal(await readFile(path, "utf8"), '{\n  "runId": "run-1"\n}\n');
+    assert.deepEqual(await readdir(cwd), [name]);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("writeJsonFile removes the temporary file when the rename fails and keeps the target", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-playbook-json-files-rename-fail-"));
   // A non-empty directory at the target path makes rename fail on every platform.
