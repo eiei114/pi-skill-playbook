@@ -12,7 +12,7 @@ import {
   parseImportedPlaybookDraft,
 } from "../src/import-web-draft.js";
 import { handleImportWebCommand, parseImportWebArgs, PROMPT_PREVIEW_MAX_CHARS } from "../src/import-web-handlers.js";
-import { createBraveSearchAdapter, createSearchProviderFromEnv, resolveBraveSearchApiKey } from "../src/search-provider.js";
+import { createBraveSearchAdapter, createSearchProviderFromEnv, normalizeBraveSearchCount, resolveBraveSearchApiKey } from "../src/search-provider.js";
 import { htmlToText } from "../src/url-content.js";
 import type { PlaybookDefinition } from "../src/types.js";
 
@@ -237,6 +237,71 @@ test("createBraveSearchAdapter rejects a whitespace-only API key", () => {
     () => createBraveSearchAdapter("   "),
     { message: "Brave Search API key is required." },
   );
+});
+
+test("createBraveSearchAdapter rejects a blank query before requesting results", async () => {
+  const fetchFn = async () => {
+    throw new Error("fetch must not be called for a blank query");
+  };
+  const adapter = createBraveSearchAdapter("test-key", fetchFn as typeof fetch);
+
+  for (const query of ["", "   ", "\t\n "]) {
+    await assert.rejects(
+      () => adapter.search(query),
+      { message: "Brave Search query is required." },
+    );
+  }
+});
+
+test("createBraveSearchAdapter sends the trimmed query and the default count", async () => {
+  const requested: string[] = [];
+  const fetchFn = async (input: RequestInfo | URL) => {
+    requested.push(String(input));
+    return new Response(JSON.stringify({ web: { results: [] } }), { status: 200 });
+  };
+  const adapter = createBraveSearchAdapter("test-key", fetchFn as typeof fetch);
+
+  await adapter.search("  feature workflow \n");
+
+  assert.equal(requested.length, 1);
+  const url = new URL(requested[0]);
+  assert.equal(url.searchParams.get("q"), "feature workflow");
+  assert.equal(url.searchParams.get("count"), "5");
+});
+
+test("createBraveSearchAdapter clamps an out-of-range count into the Brave window", async () => {
+  const requested: string[] = [];
+  const fetchFn = async (input: RequestInfo | URL) => {
+    requested.push(String(input));
+    return new Response(JSON.stringify({ web: { results: [] } }), { status: 200 });
+  };
+  const adapter = createBraveSearchAdapter("test-key", fetchFn as typeof fetch);
+
+  const cases: Array<[number, string]> = [[1, "1"], [20, "20"], [0, "1"], [-3, "1"], [50, "20"]];
+  for (const [count, expected] of cases) {
+    await adapter.search("feature workflow", { count });
+    const url = new URL(requested[requested.length - 1]);
+    assert.equal(url.searchParams.get("count"), expected, `count ${count}`);
+  }
+});
+
+test("createBraveSearchAdapter rejects a non-integer count before requesting results", async () => {
+  const fetchFn = async () => {
+    throw new Error("fetch must not be called for a non-integer count");
+  };
+  const adapter = createBraveSearchAdapter("test-key", fetchFn as typeof fetch);
+
+  for (const count of [Number.NaN, Number.POSITIVE_INFINITY, 2.5, -0.5]) {
+    await assert.rejects(
+      () => adapter.search("feature workflow", { count }),
+      { message: "Brave Search result count must be an integer between 1 and 20." },
+    );
+  }
+});
+
+test("normalizeBraveSearchCount defaults an omitted count and keeps a valid one", () => {
+  assert.equal(normalizeBraveSearchCount(undefined), 5);
+  assert.equal(normalizeBraveSearchCount(12), 12);
 });
 
 test("htmlToText strips basic markup", () => {

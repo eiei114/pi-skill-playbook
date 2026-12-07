@@ -15,9 +15,22 @@ export interface SearchProviderAdapter {
 }
 
 const BRAVE_SEARCH_ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
+const DEFAULT_BRAVE_SEARCH_COUNT = 5;
+const MIN_BRAVE_SEARCH_COUNT = 1;
+const MAX_BRAVE_SEARCH_COUNT = 20;
 
 export function resolveBraveSearchApiKey(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env.BRAVE_SEARCH_API_KEY?.trim() || env.BRAVE_API_KEY?.trim() || undefined;
+}
+
+export function normalizeBraveSearchCount(count: number | undefined): number {
+  if (count === undefined) return DEFAULT_BRAVE_SEARCH_COUNT;
+  if (!Number.isInteger(count)) {
+    throw new Error(
+      `Brave Search result count must be an integer between ${MIN_BRAVE_SEARCH_COUNT} and ${MAX_BRAVE_SEARCH_COUNT}.`,
+    );
+  }
+  return Math.min(Math.max(count, MIN_BRAVE_SEARCH_COUNT), MAX_BRAVE_SEARCH_COUNT);
 }
 
 export function createBraveSearchAdapter(apiKey: string, fetchFn: FetchLike = fetch): SearchProviderAdapter {
@@ -28,9 +41,14 @@ export function createBraveSearchAdapter(apiKey: string, fetchFn: FetchLike = fe
   return {
     name: "brave",
     async search(query: string, options: { count?: number } = {}): Promise<SearchResult[]> {
-      const count = options.count ?? 5;
+      const trimmedQuery = query.trim();
+      if (!trimmedQuery) {
+        throw new Error("Brave Search query is required.");
+      }
+
+      const count = normalizeBraveSearchCount(options.count);
       const url = new URL(BRAVE_SEARCH_ENDPOINT);
-      url.searchParams.set("q", query);
+      url.searchParams.set("q", trimmedQuery);
       url.searchParams.set("count", String(count));
 
       const response = await fetchWithTimeout(fetchFn, url, {
