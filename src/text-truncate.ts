@@ -8,10 +8,9 @@ export const TRUNCATION_MARKER = "\n...[truncated]";
  */
 export function truncateWithMarker(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
-  // `htmlToText` truncates what it returns, and `fetchUrlContent` truncates again, so an
-  // already-marked text is final: slicing it would add a second marker (and, after the
-  // surrogate back-off below, keep the first marker's leading newline).
-  if (text.endsWith(TRUNCATION_MARKER)) return text;
+  // Each caller owns its budget and truncates once (`fetchUrlContent` for imported page
+  // text, the confirmation preview for the draft prompt), so a marker already present in
+  // `text` is page content, not a signal to skip the cut.
   // `slice` cuts on UTF-16 units, so back off by one when the cut would split a
   // surrogate pair and leave a lone high surrogate (half an emoji) in the text.
   const high = text.charCodeAt(maxChars - 1);
