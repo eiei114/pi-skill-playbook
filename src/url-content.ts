@@ -50,6 +50,8 @@ export async function fetchUrlContent(
   return {
     url,
     title,
+    // Single owner of the imported content budget: `htmlToText` only extracts text, so
+    // this is the one cut for both the HTML and the plain-text path.
     text: truncateWithMarker(text, MAX_CONTENT_CHARS),
     fetchedAt: now(),
   };
@@ -114,10 +116,8 @@ export function htmlToText(html: string): string {
     .replace(/<\/(p|div|li|h\d|tr)>|<\/?br\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
 
-  return truncateWithMarker(
-    decodeHtmlEntities(text).replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim(),
-    MAX_CONTENT_CHARS,
-  );
+  // Extraction only; `fetchUrlContent` applies the content budget to the result.
+  return decodeHtmlEntities(text).replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim();
 }
 
 function extractHtmlTitle(html: string): string | undefined {
