@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Bump package version to `1.5.24` for caller-abort preservation in `fetchWithTimeout`.
+
+- Preserve caller abort signals in `fetchWithTimeout`: `src/fetch-with-timeout.ts` always replaced the request signal with its own timeout controller, so a caller-provided `init.signal` (user cancellation or upstream abort in web import/search) was silently discarded. The helper now combines the caller signal with the timeout controller via `AbortSignal.any`, so the request aborts on either timeout or caller cancellation, including a signal that is already aborted before the call. Timeout-triggered aborts still throw the existing `Request timed out after <ms>ms: <url>` error; a caller-triggered abort propagates as the original abort/cancellation error instead of being misreported as a timeout. No dependency added. `tests/fetch-with-timeout.test.ts` adds cases for a mid-flight caller abort, an already-aborted caller signal, and a timeout with a silent caller signal present, alongside the existing timeout coverage.
+
 - Pin the Pi SDK development/test packages to 1.8.0 and re-verify this extension's real-host import-web, handled-error, reload, and native-shell behavior against the actual Pi host. 1.8.0 changes `getShellConfig()` shell-command transport, `SessionManager.open()` default session directories and OpenRouter's image API names, and adds `pi.appendUsage()`, the stateless MCP `2026-07-28` revision and `modelRegistry.classify()` decision models; this package calls none of those APIs, so no code change is needed. `docs/pi-sdk-compatibility.md` and the curated `docs/verification/pi-sdk-smoke.json` now record the 1.8.0 observations instead of the 1.7.0 ones. Not released on its own; ships with the next version bump.
 
 - Bump package version to `1.5.23` for Brave Search request input validation.
