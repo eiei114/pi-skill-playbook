@@ -51,7 +51,9 @@ test("fetchWithTimeout still reports a timeout when a caller signal is present b
 
 test("fetchWithTimeout propagates a caller abort instead of reporting a timeout", async () => {
   const caller = new AbortController();
+  let receivedSignal: AbortSignal | null | undefined;
   const fetchFn: FetchLike & SearchProviderFetchLike = async (_input, init) => new Promise((_resolve, reject) => {
+    receivedSignal = init?.signal;
     init?.signal?.addEventListener("abort", () => {
       const error = new Error("aborted by caller");
       error.name = "AbortError";
@@ -72,6 +74,8 @@ test("fetchWithTimeout propagates a caller abort instead of reporting a timeout"
       return true;
     },
   );
+  assert.ok(receivedSignal instanceof AbortSignal);
+  assert.equal(receivedSignal.aborted, true);
 });
 
 test("fetchWithTimeout cancels immediately when the caller signal is already aborted", async () => {
