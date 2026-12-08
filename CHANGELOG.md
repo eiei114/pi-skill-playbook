@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Bump package version to `1.5.24` for caller-abort preservation in `fetchWithTimeout`.
+
+- Preserve caller abort signals in `fetchWithTimeout`: `src/fetch-with-timeout.ts` always replaced the request signal with its own timeout controller, so a caller that passed `init.signal` had it silently discarded. The helper now combines the caller signal with the timeout controller via `AbortSignal.any` and classifies the failure by whichever source aborted first, so the request aborts on either timeout or caller cancellation, including a signal that is already aborted before the call; a timeout still throws the existing `Request timed out after <ms>ms: <url>` error, and a caller-triggered abort propagates the original abort/cancellation error instead of being reported as a timeout, even when the fetch task settles its `AbortError` only after the timeout timer has also fired. No dependency added. Today's callers (`src/search-provider.ts`, `src/url-content.ts`) pass no `signal`, so this gives the helper standard fetch abort semantics for them and for future callers rather than changing any existing cancellation flow. `tests/fetch-with-timeout.test.ts` adds cases for a mid-flight caller abort, an already-aborted caller signal, a timeout with a silent caller signal present, and both abort orderings, alongside the existing timeout coverage.
+
 - Pin the Pi SDK development/test packages to 1.8.0 and re-verify this extension's real-host import-web, handled-error, reload, and native-shell behavior against the actual Pi host. 1.8.0 changes `getShellConfig()` shell-command transport, `SessionManager.open()` default session directories and OpenRouter's image API names, and adds `pi.appendUsage()`, the stateless MCP `2026-07-28` revision and `modelRegistry.classify()` decision models; this package calls none of those APIs, so no code change is needed. `docs/pi-sdk-compatibility.md` and the curated `docs/verification/pi-sdk-smoke.json` now record the 1.8.0 observations instead of the 1.7.0 ones. Not released on its own; ships with the next version bump.
 
 - Bump package version to `1.5.23` for Brave Search request input validation.
