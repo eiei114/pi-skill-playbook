@@ -88,6 +88,12 @@
 
 - Add Buy Me a Coffee sponsor button to README and native GitHub funding link via `.github/FUNDING.yml`.
 
+## [1.5.25] - 2026-12-22
+
+### Changed
+
+- Dependabot: chore(deps-dev): bump the pi-sdk group with 4 updates (#79).
+
 ## 1.5.2
 
 - Runtime gitignore advisory now covers `.pi/playbook-records/` in addition to `.pi/playbook-runs/`; `docs/examples.md` aligned with README.
