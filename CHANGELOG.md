@@ -88,6 +88,12 @@
 
 - Add Buy Me a Coffee sponsor button to README and native GitHub funding link via `.github/FUNDING.yml`.
 
+## [1.5.26] - 2026-12-29
+
+### Changed
+
+- Dependabot: chore(deps-dev): bump the npm-dependencies group across 1 directory with 3 updates (#81).
+
 ## [1.5.25] - 2026-12-22
 
 ### Changed
